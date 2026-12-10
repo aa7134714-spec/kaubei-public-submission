@@ -1,0 +1,153 @@
+<!doctype html>
+<html lang="zh-Hant-TW">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>管理員審核 — 靠北KauBei</title>
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<div class="wrap">
+  <header><h1>管理員審核</h1><p>佇列依投稿順序排列 · 只有管理員 Token 能登入</p></header>
+  <nav><a href="/">公開投稿</a><a href="/submit.html">我要投稿</a><a href="/admin.html">管理員審核</a></nav>
+
+  <div class="card" id="login-card" style="display:none">
+    <h2 style="margin-top:0">管理員登入</h2>
+    <p>請輸入站長設定的管理員 Token（不是 IG 密碼）。Token 只存在伺服器環境變數裡。</p>
+    <div id="setup-notice" class="notice warn" style="display:none">
+      <strong>管理員尚未設定完成</strong><br>
+      站長還沒設定 ADMIN_TOKEN，請先依 README 設定環境變數並重新啟動伺服器。
+    </div>
+    <input class="input" id="token" type="password" placeholder="輸入管理員 Token" autocomplete="off">
+    <button class="btn btn-dark" id="login-btn" type="button" style="margin-top:12px">登入審核</button>
+    <p id="login-msg" style="margin-top:10px"></p>
+  </div>
+
+  <div class="card" id="admin-card" style="display:none">
+    <p>已登入管理員 · <button class="btn btn-outline btn-small" id="logout-btn" type="button">登出</button></p>
+    <h2 style="margin-top:0">待審核（<span id="pending-count">0</span>）</h2>
+    <p class="meta">建議從最舊的開始審，通過的會依序拿到 #1、#2…；拒絕的不佔編號、不會公開。裝置 / IP 只顯示雜湊前 8 碼，原始 IP 不會被記錄。</p>
+    <div id="pending-list"></div>
+    <h2>最近已處理</h2>
+    <div id="decided-list"></div>
+    <h2>已封鎖</h2>
+    <div id="blocked-list"></div>
+  </div>
+</div>
+<script>
+const $ = id => document.getElementById(id);
+function shortHash(h) { return (h || '').slice(0, 8) + '…'; }
+async function load() {
+  const me = await (await fetch('/api/admin/me')).json();
+  if (!me.adminConfigured) $('setup-notice').style.display = 'block';
+  if (!me.isAdmin) { $('login-card').style.display = 'block'; return; }
+  $('admin-card').style.display = 'block';
+  loadQueue();
+}
+$('login-btn').addEventListener('click', async () => {
+  $('login-msg').textContent = '登入中…';
+  const res = await fetch('/api/admin/login', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ token: $('token').value }),
+  });
+  const data = await res.json();
+  if (!data.ok) { $('login-msg').textContent = data.error || '登入失敗'; return; }
+  location.reload();
+});
+$('logout-btn').addEventListener('click', async () => {
+  await fetch('/api/admin/logout', { method: 'POST' });
+  location.reload();
+});
+async function callAdmin(path, body) {
+  const res = await fetch(path, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body || {}),
+  });
+  return res.json();
+}
+async function loadQueue() {
+  const res = await fetch('/api/admin/queue');
+  const data = await res.json();
+  if (!data.ok) { $('pending-list').innerHTML = '<p>' + (data.error || '載入失敗') + '</p>'; return; }
+  $('pending-count').textContent = data.pending.length;
+  const pEl = $('pending-list');
+  pEl.innerHTML = '';
+  if (data.pending.length === 0) pEl.innerHTML = '<p class="meta">沒有待審核投稿。</p>';
+  for (const s of data.pending) {
+    const d = document.createElement('div'); d.className = 'queue-item';
+    const who = document.createElement('div'); who.className = 'who';
+    who.textContent = `裝置：${shortHash(s.deviceHash)} · IP：${shortHash(s.ipHash)} · ${new Date(s.created_at).toLocaleString('zh-TW', { timeZone: 'Asia/Taipei' })}`;
+    const c = document.createElement('div'); c.className = 'content'; c.textContent = s.content;
+    const acts = document.createElement('div'); acts.className = 'actions';
+    const ok = document.createElement('button'); ok.className = 'btn-approve'; ok.textContent = '通過公開';
+    ok.onclick = async () => {
+      const r = await callAdmin(`/api/admin/approve/${s.id}`);
+      alert(r.ok ? r.message : (r.error || '失敗'));
+      loadQueue();
+    };
+    const no = document.createElement('button'); no.className = 'btn-reject'; no.textContent = '拒絕';
+    no.onclick = async () => {
+      if (!confirm('確定拒絕這篇嗎？拒絕後不會公開，也不會佔編號。')) return;
+      const r = await callAdmin(`/api/admin/reject/${s.id}`);
+      alert(r.ok ? r.message : (r.error || '失敗'));
+      loadQueue();
+    };
+    const blockDev = document.createElement('button'); blockDev.className = 'btn-outline btn-small'; blockDev.textContent = '封鎖此裝置';
+    blockDev.onclick = async () => {
+      if (!confirm('確定封鎖這個裝置雜湊嗎？之後用這個裝置就不能投稿了。')) return;
+      const r = await callAdmin('/api/admin/block', { kind: 'device', hash: s.deviceHash });
+      alert(r.ok ? r.message : (r.error || '失敗'));
+      loadQueue();
+    };
+    const blockIp = document.createElement('button'); blockIp.className = 'btn-outline btn-small'; blockIp.textContent = '封鎖此 IP';
+    blockIp.onclick = async () => {
+      if (!confirm('確定封鎖這個 IP 雜湊嗎？共用 IP 請小心，學校 / 宿舍 / 手機網路可能很多人共用同一個 IP。')) return;
+      const r = await callAdmin('/api/admin/block', { kind: 'ip', hash: s.ipHash });
+      alert(r.ok ? r.message : (r.error || '失敗'));
+      loadQueue();
+    };
+    acts.append(ok, no, blockDev, blockIp);
+    d.append(who, c, acts);
+    pEl.appendChild(d);
+  }
+  const dEl = $('decided-list');
+  dEl.innerHTML = '';
+  if (!data.decided || data.decided.length === 0) { dEl.innerHTML = '<p class="meta">還沒有已處理的投稿。</p>'; }
+  else {
+    for (const s of data.decided) {
+      const d = document.createElement('div'); d.className = 'post';
+      const badge = document.createElement('span');
+      badge.className = 'badge ' + (s.status === 'approved' ? 'badge-approved' : 'badge-rejected');
+      badge.textContent = s.status === 'approved' ? `已通過 #${s.seq}` : '已拒絕';
+      const meta = document.createElement('span'); meta.className = 'meta';
+      meta.textContent = ` 裝置：${shortHash(s.deviceHash)} · IP：${shortHash(s.ipHash)}`;
+      const c = document.createElement('div'); c.className = 'content'; c.textContent = s.content;
+      d.append(badge, meta, c);
+      dEl.appendChild(d);
+    }
+  }
+  const bEl = $('blocked-list');
+  bEl.innerHTML = '';
+  if (!data.blocked || data.blocked.length === 0) { bEl.innerHTML = '<p class="meta">目前沒有封鎖。</p>'; }
+  else {
+    for (const b of data.blocked) {
+      const d = document.createElement('div'); d.className = 'post';
+      const t = document.createElement('span');
+      t.textContent = `${b.kind === 'device' ? '裝置' : 'IP'}：${shortHash(b.hash)}`;
+      const btn = document.createElement('button');
+      btn.className = 'btn-outline btn-small'; btn.textContent = '解除封鎖';
+      btn.style.marginLeft = '10px';
+      btn.onclick = async () => {
+        const r = await callAdmin('/api/admin/unblock', { hash: b.hash });
+        alert(r.ok ? r.message : (r.error || '失敗'));
+        loadQueue();
+      };
+      d.append(t, btn);
+      bEl.appendChild(d);
+    }
+  }
+}
+load();
+</script>
+</body>
+</html>

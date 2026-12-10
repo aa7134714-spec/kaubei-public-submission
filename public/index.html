@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="zh-Hant-TW">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>靠北KauBei 匿名投稿</title>
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>靠北KauBei 匿名投稿</h1>
+    <p>@www539833 · 不用登入，直接投稿 · 審核通過才會出現</p>
+  </header>
+
+  <nav>
+    <a href="/">公開投稿</a>
+    <a href="/submit.html">我要投稿</a>
+    <a href="/admin.html">管理員審核</a>
+  </nav>
+
+  <div class="card">
+    <h2 style="margin-top:0">匿名投稿，不用登入</h2>
+    <p>打開連結就能投稿，不用 IG 登入、不用打帳號密碼。投稿不會顯示你是誰，公開時只會看到編號和內容。</p>
+    <p class="meta">規則：一個裝置一天最多投稿 3 篇（台北時間），IP 每天最多 10 篇（避免共用 IP 被誤鎖）。投稿要先審核，通過才會依序編號公開。</p>
+    <a class="btn btn-dark" href="/submit.html">我要投稿</a>
+  </div>
+
+  <div class="card">
+    <h2 style="margin-top:0">已公開投稿</h2>
+    <p class="meta">只顯示審核通過的文章，依編號排序。公開內容不會顯示投稿人。</p>
+    <div id="public-list"><p class="meta">載入中…</p></div>
+  </div>
+</div>
+<script>
+async function load() {
+  try {
+    const data = await (await fetch('/api/public')).json();
+    const el = document.getElementById('public-list');
+    if (!data.posts || data.posts.length === 0) {
+      el.innerHTML = '<p class="meta">目前還沒有公開投稿。</p>';
+      return;
+    }
+    el.innerHTML = '';
+    for (const p of data.posts) {
+      const div = document.createElement('div');
+      div.className = 'post';
+      const seq = document.createElement('div');
+      seq.className = 'seq';
+      seq.textContent = '#' + p.seq;
+      const c = document.createElement('div');
+      c.className = 'content';
+      c.textContent = p.content;
+      const m = document.createElement('div');
+      m.className = 'meta';
+      m.textContent = new Date(p.created_at).toLocaleString('zh-TW', { timeZone: 'Asia/Taipei' });
+      div.append(seq, c, m);
+      el.appendChild(div);
+    }
+  } catch (e) {
+    document.getElementById('public-list').innerHTML = '<p class="meta">公開清單載入失敗，請重新整理。</p>';
+  }
+}
+load();
+</script>
+</body>
+</html>

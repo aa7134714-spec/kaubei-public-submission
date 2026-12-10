@@ -1,0 +1,27 @@
+# Render Blueprint — 靠北KauBei 匿名投稿公開站 (@www539833)
+# 用法：把這個專案推上 GitHub 後，在 Render 選 New > Blueprint，
+# 選這個 repo，Render 會照下面設定建立 Web Service + Persistent Disk。
+# 三個環境變數的值請填 .env 裡同一組（本機已產生好的隨機值），
+# 這樣本機測試用的 ADMIN_TOKEN 和線上就是同一組，不用記兩套。
+services:
+  - type: web
+    name: kaubei-public-submission
+    env: node
+    plan: free
+    buildCommand: npm install
+    startCommand: npm start
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: DATABASE_PATH
+        value: /var/data/data.db
+      - key: ADMIN_TOKEN
+        sync: false
+      - key: SESSION_SECRET
+        sync: false
+      - key: IP_HASH_SALT
+        sync: false
+    disk:
+      name: kaubei-data
+      mountPath: /var/data
+      sizeGB: 1

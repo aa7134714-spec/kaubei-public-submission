@@ -1,0 +1,1 @@
+{"dependencies":{"dotenv":"^16.4.7","express":"^4.21.2","express-session":"^1.18.1"},"description":"靠北KauBei (@www539833) 匿名投稿公開站 — 免登入、裝置+IP 每日限流、人工審核、依序編號","engines":{"node":">=22.5"},"main":"server.js","name":"kaubei-public-submission","scripts":{"dev":"node server.js","start":"node server.js"},"type":"commonjs","version":"2.0.0"}

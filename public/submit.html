@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="zh-Hant-TW">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>我要投稿 — 靠北KauBei</title>
+<link rel="stylesheet" href="/style.css">
+<script src="/device.js"></script>
+</head>
+<body>
+<div class="wrap">
+  <header><h1>我要投稿</h1><p>不用登入，投稿後等管理員審核，通過才會公開編號</p></header>
+  <nav><a href="/">公開投稿</a><a href="/submit.html">我要投稿</a><a href="/admin.html">管理員審核</a></nav>
+
+  <div class="card">
+    <p class="meta" id="quota">載入今日額度中…</p>
+    <textarea id="content" maxlength="2000" placeholder="寫下你想靠北的內容…（最多 2000 字）"></textarea>
+    <p class="meta"><span id="count">0</span> / 2000 字 · 投稿不會公開顯示你的身分</p>
+    <button class="btn btn-dark" id="submit-btn" type="button">送出投稿，等待審核</button>
+    <p id="msg" style="margin-top:10px"></p>
+  </div>
+
+  <div class="card">
+    <h2 style="margin-top:0">我的投稿（這個裝置）</h2>
+    <p class="meta">只會顯示用這個裝置投的投稿，換裝置或清除網站資料就看不到了。</p>
+    <div id="mine-list"></div>
+  </div>
+</div>
+<script>
+const $ = id => document.getElementById(id);
+const deviceId = getDeviceId();
+async function loadQuota() {
+  try {
+    const data = await (await fetch('/api/quota?deviceId=' + encodeURIComponent(deviceId))).json();
+    if (!data.ok) { $('quota').textContent = '額度載入失敗'; return; }
+    if (data.device.blocked) {
+      $('quota').textContent = '此裝置已被封鎖，無法投稿。';
+      $('submit-btn').disabled = true;
+      return;
+    }
+    $('quota').textContent = data.device.remaining === null
+      ? `今天（台北時間 ${data.date}）`
+      : `今天（台北時間 ${data.date}）這個裝置已投稿 ${data.device.used} / ${data.device.limit} 篇，還可以投 ${data.device.remaining} 篇。`;
+    if (data.device.remaining === 0) $('submit-btn').disabled = true;
+  } catch (e) {
+    $('quota').textContent = '額度載入失敗，請重新整理。';
+  }
+}
+async function loadMine() {
+  try {
+    const data = await (await fetch('/api/me/submissions?deviceId=' + encodeURIComponent(deviceId))).json();
+    const el = $('mine-list');
+    if (!data.submissions || data.submissions.length === 0) { el.innerHTML = '<p class="meta">還沒有投稿紀錄。</p>'; return; }
+    el.innerHTML = '';
+    for (const s of data.submissions) {
+      const d = document.createElement('div'); d.className = 'post';
+      const badge = document.createElement('span');
+      badge.className = 'badge ' + (s.status === 'approved' ? 'badge-approved' : s.status === 'rejected' ? 'badge-rejected' : 'badge-pending');
+      badge.textContent = s.status === 'approved' ? `已通過 #${s.seq}` : s.status === 'rejected' ? '已拒絕' : '待審核';
+      const c = document.createElement('div'); c.className = 'content'; c.textContent = s.content;
+      const m = document.createElement('div'); m.className = 'meta';
+      m.textContent = new Date(s.created_at).toLocaleString('zh-TW', { timeZone: 'Asia/Taipei' });
+      d.append(badge, c, m);
+      el.appendChild(d);
+    }
+  } catch (e) {
+    $('mine-list').innerHTML = '<p class="meta">紀錄載入失敗。</p>';
+  }
+}
+$('content').addEventListener('input', () => { $('count').textContent = $('content').value.length; });
+$('submit-btn').addEventListener('click', async () => {
+  $('msg').textContent = '送出中…';
+  const res = await fetch('/api/submit', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ content: $('content').value, deviceId }),
+  });
+  const data = await res.json();
+  if (!data.ok) { $('msg').textContent = data.error || '送出失敗'; await loadQuota(); return; }
+  $('msg').textContent = data.message + '（待審核）';
+  $('content').value = ''; $('count').textContent = '0';
+  await loadQuota();
+  await loadMine();
+});
+loadQuota();
+loadMine();
+</script>
+</body>
+</html>
